@@ -7,6 +7,10 @@ on:
         type: choice
         default: todos
         options: [todos, android, apk, aab, ios, windows]
+      eas_build_id:
+        description: Opcional para apk, aab o ios. Recupera y verifica una compilación existente.
+        type: string
+        required: false
       firma_windows:
         description: Firma de Windows (pruebas usa un certificado autofirmado)
         type: choice
@@ -29,7 +33,11 @@ jobs:
       - id: info
         env:
           TARGET: ${{ inputs.destino }}
+          BUILD_ID: ${{ inputs.eas_build_id }}
         run: |
+          if [[ -n "$BUILD_ID" ]]; then
+            [[ "$TARGET" =~ ^(apk|aab|ios)$ && "$BUILD_ID" =~ ^[a-f0-9-]{36}$ ]]
+          fi
           version=$(jq -er '.expo.version' frontend/app.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -66,7 +74,7 @@ jobs:
             exit 1
           }
       - name: Preparar la clave de carga de Android
-        if: matrix.platform == 'android'
+        if: matrix.platform == 'android' && !inputs.eas_build_id
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -84,7 +92,20 @@ jobs:
             { echo "::error::La clave no coincide con jossestrada_certificate.pem"; exit 1; }
           jq -n '{android:{keystore:{keystorePath:env.KEYSTORE_FILE,keystorePassword:env.STORE_PASSWORD,
             keyAlias:env.KEY_ALIAS,keyPassword:(if env.KEY_PASSWORD == "" then env.STORE_PASSWORD else env.KEY_PASSWORD end)}}}' > credentials.json
+      - name: Recuperar paquete de EAS
+        if: inputs.eas_build_id != ''
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_ID: ${{ inputs.eas_build_id }}
+        run: |
+          set -o pipefail
+          eas build:view "$BUILD_ID" --json | jq -e \
+            --arg project "$(jq -r .expo.extra.eas.projectId app.json)" \
+            --arg version "${{ needs.version.outputs.version }}" \
+            --arg profile "${{ matrix.profile }}" \
+            'select(.project.id == $project and .appVersion == $version and .buildProfile == $profile) | [.]' > "$RUNNER_TEMP/build.json"
       - name: Compilar con EAS
+        if: inputs.eas_build_id == ''
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
@@ -116,7 +137,7 @@ jobs:
           if [[ "$FILE" == *.apk ]]; then
             tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
             "$tools/apksigner" verify --print-certs "$FILE" | tee "$RUNNER_TEMP/apk-signature"
-            grep -Fiq "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature"
+            grep -Eiq "Signer( #1|:) certificate SHA-256 digest: $expected$" "$RUNNER_TEMP/apk-signature"
             "$tools/aapt" dump badging "$FILE" > "$RUNNER_TEMP/badging"
             grep -F "package: name='com.josprox.aprendemas' versionCode='$(jq -r .expo.android.versionCode app.json)' versionName='$(jq -r .expo.version app.json)'" "$RUNNER_TEMP/badging"
           else
