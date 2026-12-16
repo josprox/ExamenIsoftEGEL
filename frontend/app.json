@@ -3,6 +3,9 @@
     "name": "EGEL Plus ISOFT",
     "slug": "egel-plus-isoft",
     "owner": "jossestradas-team",
+    "extra": {
+      "eas": { "projectId": "6b948b11-e198-4f45-b312-ba28d9e34c4c" }
+    },
     "scheme": "egelsoft",
     "version": "1.0.7",
     "orientation": "portrait",

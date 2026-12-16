@@ -1,10 +1,10 @@
 # EAS se ejecuta en frontend/ pero empaqueta desde la raíz de Git.
 /*
-!/frontend/
+!/frontend
 /frontend/*
-!/frontend/src/
-!/frontend/assets/
-!/frontend/public/
+!/frontend/src
+!/frontend/assets
+!/frontend/public
 !/frontend/App.tsx
 !/frontend/index.ts
 !/frontend/global.css

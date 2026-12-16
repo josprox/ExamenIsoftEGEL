@@ -22,7 +22,6 @@ jobs:
     outputs:
       version: ${{ steps.info.outputs.version }}
       targets: ${{ steps.info.outputs.targets }}
-      project_id: ${{ steps.expo.outputs.project_id }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,30 +34,6 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
           node scripts/paquetes.mjs >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v6
-        if: inputs.destino != 'windows'
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        if: inputs.destino != 'windows'
-        with:
-          bun-version: 1.4.4
-      - name: Preparar la vinculación de Expo
-        if: inputs.destino != 'windows'
-        working-directory: frontend
-        run: |
-          bun install --frozen-lockfile
-          npm install -g eas-cli@28.5.0
-      - id: expo
-        if: inputs.destino != 'windows'
-        working-directory: frontend
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          eas init --account "$(jq -r .expo.owner app.json)" --no-icon --non-interactive --json > "$RUNNER_TEMP/project.json"
-          id=$(jq -er .projectId "$RUNNER_TEMP/project.json")
-          echo "project_id=$id" >> "$GITHUB_OUTPUT"
-          echo "Expo project ID: $id" >> "$GITHUB_STEP_SUMMARY"
 
   movil:
     needs: version
@@ -86,8 +61,10 @@ jobs:
         run: |
           bun install --frozen-lockfile
           npm install -g eas-cli@28.5.0
-          jq --arg id "${{ needs.version.outputs.project_id }}" '.expo.extra.eas.projectId = $id' app.json > app.tmp
-          mv app.tmp app.json
+          jq -e '.expo.extra.eas.projectId | strings | length > 0' app.json >/dev/null || {
+            echo "::error::Vincula frontend con bunx eas-cli init y guarda app.json en Git."
+            exit 1
+          }
       - name: Preparar la clave de carga de Android
         if: matrix.platform == 'android'
         env:
