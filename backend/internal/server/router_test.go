@@ -55,6 +55,20 @@ func setupTestRouter(t *testing.T, web *handlers.WebSearchHandler) http.Handler 
 	return server.NewRouter(db, cfg, loader, web)
 }
 
+func TestWindowsOrigin(t *testing.T) {
+	router := setupTestRouter(t, nil)
+	for _, origin := range []string{"https://tauri.localhost", "https://tauri.localhost.example"} {
+		req := httptest.NewRequest(http.MethodOptions, "/api/temario", nil)
+		req.Header.Set("Origin", origin)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		allowed := res.Header().Get("Access-Control-Allow-Origin") == origin
+		if allowed != (origin == "https://tauri.localhost") {
+			t.Errorf("origen %s, permitido = %t", origin, allowed)
+		}
+	}
+}
+
 func doReq(t *testing.T, h http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer

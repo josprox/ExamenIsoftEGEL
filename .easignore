@@ -1,0 +1,27 @@
+# EAS se ejecuta en frontend/ pero empaqueta desde la raíz de Git.
+/*
+!/frontend/
+/frontend/*
+!/frontend/src/
+!/frontend/assets/
+!/frontend/public/
+!/frontend/App.tsx
+!/frontend/index.ts
+!/frontend/global.css
+!/frontend/nativewind-env.d.ts
+!/frontend/package.json
+!/frontend/bun.lock
+!/frontend/app.json
+!/frontend/eas.json
+!/frontend/tsconfig.json
+!/frontend/*.config.js
+.env*
+credentials.json
+*.keystore
+*.jks
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision

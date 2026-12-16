@@ -3,3 +3,13 @@ node_modules/
 Thumbs.db
 *.swp
 _site/
+.env
+.env.*
+!.env.example
+*.keystore
+credentials.json
+*.pfx
+*.p12
+*.aab
+*.apk
+*.ipa

@@ -135,7 +135,8 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
-			if strings.HasSuffix(origin, ".astriom.org") ||
+			if origin == "https://tauri.localhost" ||
+				strings.HasSuffix(origin, ".astriom.org") ||
 				strings.HasPrefix(origin, "http://localhost") ||
 				strings.HasPrefix(origin, "http://127.0.0.1") ||
 				strings.HasPrefix(origin, "https://localhost") {

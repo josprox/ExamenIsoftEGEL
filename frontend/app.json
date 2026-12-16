@@ -3,7 +3,7 @@
     "name": "EGEL Plus ISOFT",
     "slug": "egel-plus-isoft",
     "scheme": "egelsoft",
-    "version": "2.0.0",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,11 +13,13 @@
       "backgroundColor": "#0f766e"
     },
     "ios": {
+      "buildNumber": "7",
       "supportsTablet": true,
       "bundleIdentifier": "org.astriom.egelsoft"
     },
     "android": {
-      "package": "org.astriom.egelsoft",
+      "package": "com.josprox.aprendemas",
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#0f766e",
         "foregroundImage": "./assets/android-icon-foreground.png",

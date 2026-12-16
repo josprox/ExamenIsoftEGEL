@@ -113,6 +113,100 @@ DB_PASSWORD=TU_PASSWORD
 
 ---
 
+## Android para Google Play
+
+Mantén Go y la web juntos en Coolify. Configura las variables `DB_*` únicamente
+en tiempo de ejecución del servidor. Expo incluye en el cliente las variables
+`EXPO_PUBLIC_*` que utiliza el código. Nunca pongas ahí claves ni contraseñas.
+
+En producción Android e iOS consultan `https://egelsoft.astriom.org/api`,
+descargan documentos desde `/biblioteca-files/` en ese dominio y sincronizan
+por `wss://egelsoft.astriom.org/api/ws`. La web usa su propio origen.
+`EXPO_PUBLIC_API_URL` solo cambia el destino en desarrollo. La sesión de cada
+usuario se obtiene al iniciar sesión y se guarda localmente.
+
+Desde la raíz del repositorio, con una cuenta de Expo autorizada para el proyecto:
+
+```powershell
+cd frontend
+bun install --frozen-lockfile
+bunx eas-cli login
+bunx eas-cli build --platform android --profile production
+```
+
+La versión 7 (1.0.7) se toma de `frontend/app.json`. Para futuras actualizaciones
+incrementa manualmente `android.versionCode` y actualiza `version`.
+En la primera ejecución vincula el proyecto de Expo y configura la firma con EAS.
+Si la app ya existe, usa su clave de carga registrada. El perfil genera un
+`.aab` para subir a Play Console con el identificador `com.josprox.aprendemas`.
+El archivo `.easignore` de la raíz limita el envío a los archivos de la app.
+Guarda las claves de firma y archivos de cuentas de servicio fuera del repositorio.
+
+## Empaquetar desde GitHub Actions
+
+Abre **Actions → Empaquetar aplicaciones → Run workflow** desde la rama
+principal y selecciona la rama o etiqueta que quieras compilar. El flujo
+[empaquetar.yml](.github/workflows/empaquetar.yml) se ejecuta manualmente.
+Descarga los ZIP desde **Artifacts** en el resumen de la ejecución y extrae
+los paquetes. No se publican versiones ni se envían archivos a las tiendas.
+
+| Destino | Resultado |
+| --- | --- |
+| `apk` | APK de instalación directa para pruebas Android |
+| `aab` | Android App Bundle para Google Play |
+| `android` | Ambos paquetes de Android |
+| `ios` | IPA firmado para App Store Connect o TestFlight |
+| `windows` | MSI y EXE (NSIS) para Windows x64 |
+| `todos` | Los cinco archivos, con trabajos independientes |
+
+Para probar rápidamente Android elige `apk`. Cada formato móvil consume una
+compilación de EAS, sujeta a la cuota y concurrencia de tu cuenta. La versión
+se toma de `frontend/app.json`. Antes de subir otra versión revisa `version`,
+`android.versionCode` e `ios.buildNumber`. Los reintentos no los incrementan.
+
+### Configuración inicial de Android e iOS
+
+1. Desde `frontend`, ejecuta `bunx eas-cli login` y `bunx eas-cli init` para
+   vincular el proyecto correcto. Guarda en Git el `app.json` resultante
+   con `extra.eas.projectId`. Este identificador es público.
+2. Completa la primera compilación interactiva de cada plataforma que vayas
+   a usar con `bunx eas-cli build -p android --profile production` o
+   `bunx eas-cli build -p ios --profile production`. Usa la clave de carga
+   existente de `com.josprox.aprendemas`. Para iOS necesitas Apple Developer,
+   certificado de distribución y perfil para `org.astriom.egelsoft`. Confirma
+   ese identificador en Apple antes de registrarlo. El IPA de tienda se prueba
+   a través de TestFlight, no mediante instalación directa.
+3. En **Settings → Secrets and variables → Actions** crea el secreto
+   `EXPO_TOKEN` con un token de acceso de Expo autorizado para compilar.
+   Las credenciales de firma permanecen en EAS. Si caducan, renuévalas
+   interactivamente antes de reintentar. Consulta la
+   [guía de Expo para CI](https://docs.expo.dev/build/building-on-ci/).
+
+### Windows
+
+El trabajo Windows es independiente de Expo Application Services. Tauri
+solo abre la ventana y carga la interfaz de Expo con WebView2. El instalador
+incluye WebView2 sin descargas adicionales. El cliente compartido
+[`api.ts`](frontend/src/lib/api.ts) consulta la misma API y el mismo WebSocket
+que Android e iOS. El equipo del usuario no necesita instalar Rust, Go ni
+MySQL. La lógica del servidor y sus credenciales permanecen en Coolify.
+Redespliega el backend en Coolify antes de probarlo para habilitar el origen
+`https://tauri.localhost`. La aplicación necesita Internet para obtener datos
+de `https://egelsoft.astriom.org`.
+
+Por defecto el MSI y el EXE son de prueba sin firma. Para solicitar firma
+Authenticode activa `firmar_windows` y configura los secretos de Actions
+`WINDOWS_PFX_BASE64` (certificado de firma de código PFX en Base64) y
+`WINDOWS_PFX_PASSWORD`. Esta modalidad requiere una clave exportable.
+Si utilizas un servicio de firma en la nube o un token físico, este perfil
+no lo admite. El trabajo verifica la firma del ejecutable y de los dos
+instaladores antes de subir los archivos firmados.
+
+Para Microsoft Store, revisa los [requisitos de Microsoft para MSI](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements).
+Comprueba la instalación silenciosa y aloja el MSI firmado en una URL HTTPS
+directa, estable y específica de esa versión para Partner Center. Los enlaces
+temporales de GitHub Actions no sirven como alojamiento de distribución.
+
 ## Organización
 
 | Ruta | Función |

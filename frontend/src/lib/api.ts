@@ -21,17 +21,15 @@ export const TOKEN_KEY = 'egel_auth_token';
 const DEFAULT_BACKEND_URL = 'https://egelsoft.astriom.org';
 
 export function getApiBaseUrl(): string {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined') {
-      const port = window.location.port;
-      if (port === '8081' || port === '19006') {
-        return configured || 'http://localhost:8000';
-      }
-    }
-    return '';
+  // Solo el servidor de desarrollo admite cambiar el destino.
+  if (__DEV__) {
+    const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+    if (configured) return configured;
+    if (Platform.OS === 'web') return 'http://localhost:8000';
   }
-  return configured || DEFAULT_BACKEND_URL;
+  if (Platform.OS !== 'web') return DEFAULT_BACKEND_URL;
+  return typeof window !== 'undefined' && window.location.origin === 'https://tauri.localhost'
+    ? DEFAULT_BACKEND_URL : '';
 }
 
 export function resolveBackendUrl(path: string): string {
@@ -43,16 +41,10 @@ export function resolveBackendUrl(path: string): string {
 }
 
 export function getWebSocketUrl(token: string): string {
-  const base = getApiBaseUrl();
-  if (base) {
-    const wsBase = base.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
-    return `${wsBase}/api/ws?token=${encodeURIComponent(token)}`;
-  }
-  if (typeof window !== 'undefined') {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/api/ws?token=${encodeURIComponent(token)}`;
-  }
-  return `wss://egelsoftback.astriom.org/api/ws?token=${encodeURIComponent(token)}`;
+  const origin = getApiBaseUrl() ||
+    (typeof window !== 'undefined' ? window.location.origin : DEFAULT_BACKEND_URL);
+  const wsBase = origin.replace(/^http/i, 'ws');
+  return `${wsBase}/api/ws?token=${encodeURIComponent(token)}`;
 }
 
 export function getStoredToken(): string | null {
