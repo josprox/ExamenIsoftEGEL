@@ -178,16 +178,18 @@ jobs:
         run: bunx @tauri-apps/cli@2.13.1 build --config release.json -- --locked
       - name: Verificar firmas
         if: inputs.firma_windows != 'sin-firma'
+        timeout-minutes: 3
         working-directory: desktop/target/release
         run: |
           $test = '${{ inputs.firma_windows }}' -eq 'pruebas'
           try {
             if ($test) {
-              # Confianza temporal exclusivamente en el runner desechable.
+              # El almacén de usuario solicita confirmación gráfica. Limitar la
+              # confianza a esta verificación en la VM desechable de GitHub.
+              if ('${{ runner.environment }}' -ne 'github-hosted') { throw 'Se requiere un runner efímero de GitHub' }
               $public = Join-Path $env:RUNNER_TEMP 'pruebas.cer'
               Export-Certificate -Cert "Cert:\CurrentUser\My\$env:SIGNER" -FilePath $public
-              certutil -user -addstore Root $public
-              if ($LASTEXITCODE) { throw 'Error preparando la verificación de prueba' }
+              $temporaryCert = Import-Certificate -FilePath $public -CertStoreLocation Cert:\LocalMachine\Root
             }
             foreach ($file in (Get-Item egelsoft.exe, bundle/msi/*.msi, bundle/nsis/*.exe)) {
               $sig = Get-AuthenticodeSignature $file.FullName
@@ -196,7 +198,7 @@ jobs:
               }
             }
           } finally {
-            if ($test) { certutil -user -delstore Root $env:SIGNER }
+            if ($test -and $temporaryCert) { Remove-Item -LiteralPath $temporaryCert.PSPath }
           }
       - uses: actions/upload-artifact@v7
         with:
