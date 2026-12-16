@@ -107,6 +107,23 @@ jobs:
             *.apk) grep -Fxq AndroidManifest.xml "$RUNNER_TEMP/files.txt" ;;
             *.aab) grep -Fxq BundleConfig.pb "$RUNNER_TEMP/files.txt" ;;
           esac
+      - name: Verificar firma y certificado de Android
+        if: matrix.platform == 'android'
+        env:
+          FILE: EGEL-${{ needs.version.outputs.version }}.${{ matrix.ext }}
+        run: |
+          expected=dbf27ff8db0f765cc1fc0762b37557affa53378ac14020e2fb588140b0a61945
+          if [[ "$FILE" == *.apk ]]; then
+            tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+            "$tools/apksigner" verify --print-certs "$FILE" | tee "$RUNNER_TEMP/apk-signature"
+            grep -Fiq "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature"
+            "$tools/aapt" dump badging "$FILE" > "$RUNNER_TEMP/badging"
+            grep -F "package: name='com.josprox.aprendemas' versionCode='$(jq -r .expo.android.versionCode app.json)' versionName='$(jq -r .expo.version app.json)'" "$RUNNER_TEMP/badging"
+          else
+            jarsigner -verify "$FILE" | tee "$RUNNER_TEMP/aab-signature"
+            grep -Fq 'jar verified.' "$RUNNER_TEMP/aab-signature"
+            keytool -printcert -jarfile "$FILE" | tr -d ':' | grep -iF "$expected"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: EGEL-${{ needs.version.outputs.version }}-${{ matrix.ext }}
