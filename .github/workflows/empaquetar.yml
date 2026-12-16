@@ -7,10 +7,11 @@ on:
         type: choice
         default: todos
         options: [todos, android, apk, aab, ios, windows]
-      firmar_windows:
-        description: Exigir firma de Windows con el certificado configurado
-        type: boolean
-        default: false
+      firma_windows:
+        description: Firma de Windows (pruebas usa un certificado autofirmado)
+        type: choice
+        options: [pruebas, sin-firma, tienda]
+        default: pruebas
 
 permissions:
   contents: read
@@ -64,13 +65,35 @@ jobs:
             echo "::error::Vincula frontend con bunx eas-cli init y guarda app.json en Git."
             exit 1
           }
-      - name: Compilar con las credenciales administradas en EAS
+      - name: Preparar la clave de carga de Android
+        if: matrix.platform == 'android'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          : "${KEYSTORE:?Falta ANDROID_KEYSTORE_BASE64}"
+          : "${STORE_PASSWORD:?Falta ANDROID_KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Falta ANDROID_KEY_ALIAS}"
+          export KEYSTORE_FILE="$RUNNER_TEMP/jossestrada.keystore"
+          printf '%s' "$KEYSTORE" | base64 -d > "$KEYSTORE_FILE"
+          keytool -exportcert -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" -storepass:env STORE_PASSWORD |
+            sha256sum | grep -qi '^dbf27ff8db0f765cc1fc0762b37557affa53378ac14020e2fb588140b0a61945' ||
+            { echo "::error::La clave no coincide con jossestrada_certificate.pem"; exit 1; }
+          jq -n '{android:{keystore:{keystorePath:env.KEYSTORE_FILE,keystorePassword:env.STORE_PASSWORD,
+            keyAlias:env.KEY_ALIAS,keyPassword:(if env.KEY_PASSWORD == "" then env.STORE_PASSWORD else env.KEY_PASSWORD end)}}}' > credentials.json
+      - name: Compilar con EAS
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           : "${EXPO_TOKEN:?Configura EXPO_TOKEN en GitHub Actions}"
           eas build --platform ${{ matrix.platform }} --profile ${{ matrix.profile }} \
             --non-interactive --freeze-credentials --wait --json > "$RUNNER_TEMP/build.json"
+      - name: Limpiar archivos de firma de Android
+        if: always() && matrix.platform == 'android'
+        run: rm -f -- credentials.json "$RUNNER_TEMP/jossestrada.keystore"
       - name: Descargar y comprobar el paquete
         env:
           FILE: EGEL-${{ needs.version.outputs.version }}.${{ matrix.ext }}
@@ -121,11 +144,11 @@ jobs:
           bunx @tauri-apps/cli@2.13.1 icon ../frontend/assets/icon.png --output icons
           @{ version = '${{ needs.version.outputs.version }}' } | ConvertTo-Json | Set-Content release.json
       - name: Preparar firma de Windows
-        if: inputs.firmar_windows
+        if: inputs.firma_windows != 'sin-firma'
         working-directory: desktop
         env:
-          PFX: ${{ secrets.WINDOWS_PFX_BASE64 }}
-          PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          PFX: ${{ secrets[inputs.firma_windows == 'tienda' && 'WINDOWS_PFX_BASE64' || 'WINDOWS_TEST_PFX_BASE64'] }}
+          PASSWORD: ${{ secrets[inputs.firma_windows == 'tienda' && 'WINDOWS_PFX_PASSWORD' || 'WINDOWS_TEST_PFX_PASSWORD'] }}
         run: |
           if (!$env:PFX -or !$env:PASSWORD) { throw 'Faltan los secretos de firma Windows' }
           $path = Join-Path $env:RUNNER_TEMP 'firma.pfx'
@@ -135,6 +158,10 @@ jobs:
             $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password $key |
               Where-Object HasPrivateKey | Select-Object -First 1
             if (!$cert) { throw 'Certificado sin clave privada' }
+            if ('${{ inputs.firma_windows }}' -eq 'pruebas' -and $cert.Thumbprint -ne 'CC4793600A04B4B81C70D98F8F1D5F031EF427BD') {
+              throw 'El certificado de pruebas no coincide con el esperado'
+            }
+            "SIGNER=$($cert.Thumbprint)" >> $env:GITHUB_ENV
             $config = Get-Content release.json -Raw | ConvertFrom-Json -AsHashtable
             $config.bundle = @{ windows = @{
               certificateThumbprint = $cert.Thumbprint
@@ -150,21 +177,36 @@ jobs:
         working-directory: desktop
         run: bunx @tauri-apps/cli@2.13.1 build --config release.json -- --locked
       - name: Verificar firmas
-        if: inputs.firmar_windows
+        if: inputs.firma_windows != 'sin-firma'
         working-directory: desktop/target/release
         run: |
-          foreach ($file in (Get-Item egelsoft.exe, bundle/msi/*.msi, bundle/nsis/*.exe)) {
-            if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'Valid') { throw "Firma inválida en $file" }
+          $test = '${{ inputs.firma_windows }}' -eq 'pruebas'
+          try {
+            if ($test) {
+              # Confianza temporal exclusivamente en el runner desechable.
+              $public = Join-Path $env:RUNNER_TEMP 'pruebas.cer'
+              Export-Certificate -Cert "Cert:\CurrentUser\My\$env:SIGNER" -FilePath $public
+              certutil -user -addstore Root $public
+              if ($LASTEXITCODE) { throw 'Error preparando la verificación de prueba' }
+            }
+            foreach ($file in (Get-Item egelsoft.exe, bundle/msi/*.msi, bundle/nsis/*.exe)) {
+              $sig = Get-AuthenticodeSignature $file.FullName
+              if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $env:SIGNER) {
+                throw "Firma inválida en $file"
+              }
+            }
+          } finally {
+            if ($test) { certutil -user -delstore Root $env:SIGNER }
           }
       - uses: actions/upload-artifact@v7
         with:
-          name: EGEL-${{ needs.version.outputs.version }}-windows-msi-${{ inputs.firmar_windows && 'firmado' || 'prueba' }}
+          name: EGEL-${{ needs.version.outputs.version }}-windows-msi-${{ inputs.firma_windows }}
           path: desktop/target/release/bundle/msi/*.msi
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v7
         with:
-          name: EGEL-${{ needs.version.outputs.version }}-windows-exe-${{ inputs.firmar_windows && 'firmado' || 'prueba' }}
+          name: EGEL-${{ needs.version.outputs.version }}-windows-exe-${{ inputs.firma_windows }}
           path: desktop/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           compression-level: 0

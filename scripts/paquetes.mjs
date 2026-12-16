@@ -1,6 +1,6 @@
 const targets = [
-  { platform: 'android', profile: 'production', ext: 'aab' },
-  { platform: 'android', profile: 'preview', ext: 'apk' },
+  { platform: 'android', profile: 'ci-aab', ext: 'aab' },
+  { platform: 'android', profile: 'ci-apk', ext: 'apk' },
   { platform: 'ios', profile: 'production', ext: 'ipa' },
 ];
 const target = process.env.TARGET;

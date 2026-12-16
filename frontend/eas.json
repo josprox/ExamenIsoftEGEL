@@ -1,6 +1,8 @@
 {
   "cli": { "appVersionSource": "local" },
   "build": {
+    "ci-apk": { "extends": "preview", "credentialsSource": "local" },
+    "ci-aab": { "extends": "production", "credentialsSource": "local" },
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" }

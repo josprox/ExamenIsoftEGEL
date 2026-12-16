@@ -178,9 +178,19 @@ se toma de `frontend/app.json`. Antes de subir otra versión revisa `version`,
    a través de TestFlight, no mediante instalación directa.
 3. En **Settings → Secrets and variables → Actions** crea el secreto
    `EXPO_TOKEN` con un token de acceso de Expo autorizado para compilar.
-   Las credenciales de firma permanecen en EAS. Si caducan, renuévalas
+   Las credenciales de iOS permanecen en EAS. Si caducan, renuévalas
    interactivamente antes de reintentar. Consulta la
    [guía de Expo para CI](https://docs.expo.dev/build/building-on-ci/).
+4. Para Android los perfiles de Actions `ci-apk` y `ci-aab` usan la clave
+   de carga de GitHub Secrets. Configura `ANDROID_KEYSTORE_BASE64` con el
+   contenido Base64 de `jossestrada.keystore`, `ANDROID_KEYSTORE_PASSWORD`
+   con su contraseña y `ANDROID_KEY_ALIAS` con el alias de la clave privada.
+   Si la contraseña de la clave difiere, añade `ANDROID_KEY_PASSWORD`.
+   Para consultar el alias, ejecuta `keytool -list -keystore jossestrada.keystore`
+   en la carpeta de certificados. Introduce la contraseña en el indicador local.
+   El workflow compara el certificado con la huella SHA-256 de
+   `jossestrada_certificate.pem` y entrega la clave temporalmente a EAS para
+   la firma. No añadas los archivos de claves ni su Base64 al repositorio.
 
 ### Windows
 
@@ -194,8 +204,13 @@ Redespliega el backend en Coolify antes de probarlo para habilitar el origen
 `https://tauri.localhost`. La aplicación necesita Internet para obtener datos
 de `https://egelsoft.astriom.org`.
 
-Por defecto el MSI y el EXE son de prueba sin firma. Para solicitar firma
-Authenticode activa `firmar_windows` y configura los secretos de Actions
+La opción `firma_windows` admite `sin-firma`, `pruebas` (predeterminada)
+y `tienda`. La firma de pruebas usa `WINDOWS_TEST_PFX_BASE64` y
+`WINDOWS_TEST_PFX_PASSWORD`. La verificación confía temporalmente en el
+certificado autofirmado solo en el runner. Otros equipos pueden mostrar
+avisos. Para rotar el certificado actualiza también la huella del workflow.
+
+Para la opción `tienda` configura los secretos de Actions
 `WINDOWS_PFX_BASE64` (certificado de firma de código PFX en Base64) y
 `WINDOWS_PFX_PASSWORD`. Esta modalidad requiere una clave exportable.
 Si utilizas un servicio de firma en la nube o un token físico, este perfil
