@@ -191,12 +191,24 @@ jobs:
               Export-Certificate -Cert "Cert:\CurrentUser\My\$env:SIGNER" -FilePath $public
               $temporaryCert = Import-Certificate -FilePath $public -CertStoreLocation Cert:\LocalMachine\Root
             }
-            foreach ($file in (Get-Item egelsoft.exe, bundle/msi/*.msi, bundle/nsis/*.exe)) {
+            function Test-PackageSignature($file) {
               $sig = Get-AuthenticodeSignature $file.FullName
+              Write-Host "$($file.Name) | $($sig.Status) | $($sig.SignerCertificate.Thumbprint)"
               if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $env:SIGNER) {
-                throw "Firma inválida en $file"
+                throw "Firma inválida en $file. $($sig.StatusMessage)"
               }
             }
+            $msi = Get-Item bundle/msi/*.msi
+            Test-PackageSignature $msi
+            Test-PackageSignature (Get-Item bundle/nsis/*.exe)
+            # Tauri modifica el binario por formato. Inspeccionar el que realmente se distribuye.
+            $dest = Join-Path $env:RUNNER_TEMP 'contenido-msi'
+            $arguments = '/a "{0}" /qn /norestart TARGETDIR="{1}"' -f $msi.FullName, $dest
+            $extract = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+            if ($extract.ExitCode) { throw "Error extrayendo MSI: $($extract.ExitCode)" }
+            $app = @(Get-ChildItem -Path $dest -Recurse -Filter egelsoft.exe)
+            if ($app.Count -ne 1) { throw 'No se encontró el ejecutable de la aplicación en el MSI' }
+            Test-PackageSignature $app[0]
           } finally {
             if ($test -and $temporaryCert) { Remove-Item -LiteralPath $temporaryCert.PSPath }
           }
