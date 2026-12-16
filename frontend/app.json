@@ -2,6 +2,7 @@
   "expo": {
     "name": "EGEL Plus ISOFT",
     "slug": "egel-plus-isoft",
+    "owner": "jossestradas-team",
     "scheme": "egelsoft",
     "version": "1.0.7",
     "orientation": "portrait",
