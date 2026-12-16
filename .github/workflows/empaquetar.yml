@@ -103,7 +103,7 @@ jobs:
             --arg project "$(jq -r .expo.extra.eas.projectId app.json)" \
             --arg version "${{ needs.version.outputs.version }}" \
             --arg profile "${{ matrix.profile }}" \
-            'select(.project.id == $project and .appVersion == $version and .buildProfile == $profile) | [.]' > "$RUNNER_TEMP/build.json"
+            'select(.app.id == $project and .appVersion == $version and .buildProfile == $profile) | [.]' > "$RUNNER_TEMP/build.json"
       - name: Compilar con EAS
         if: inputs.eas_build_id == ''
         env:
